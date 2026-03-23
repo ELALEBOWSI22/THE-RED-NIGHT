@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>The Red Night – Canela Final Ultra</title>
+<style>
+body{margin:0;background:black;overflow:hidden;font-family:Arial;}
+#intro{position:absolute;width:100%;height:100%;background:radial-gradient(circle,#350000,#000);display:flex;align-items:center;justify-content:center;z-index:10;}
+.intro-box{text-align:center;padding:50px;border:4px solid red;background:rgba(0,0,0,0.7);box-shadow:0 0 40px red;}
+.title{font-size:64px;color:#ff3030;letter-spacing:6px;text-shadow:0 0 20px red;}
+.tag{color:#ccc;margin-bottom:30px;}
+#intro button{font-size:22px;padding:14px 40px;background:#400;color:white;border:2px solid red;cursor:pointer;}
+#intro button:hover{background:#900;}
+canvas{display:block;margin:auto;background:#111;}
+</style>
+</head>
+<body>
+
+<div id="intro">
+<div class="intro-box">
+<div class="title">THE RED NIGHT</div>
+<div class="tag">Survive the Blood Moon</div>
+<button onclick="startGame()">START GAME</button>
+</div>
+</div>
+
+<canvas id="game" width="900" height="550"></canvas>
+
+<script>
+const canvas=document.getElementById("game");
+const ctx=canvas.getContext("2d");
+
+let game=false,kills=0,health=100,level=1,zombieCounter=0;
+let bullets=[],enemies=[],flowers=[],blood=[],particles=[],bosses=[];
+let keys={};
+
+let player={x:450,y:260,size:32,speed:4};
+let canela={x:430,y:280,size:24,speed:3,frame:0,frameDir:1,jump:0,jumpDir:1,ear:0,earDir:1};
+
+const shootSound=new Audio("sounds/shoot.wav");
+const healSound=new Audio("sounds/heal.wav");
+const music=new Audio("sounds/music.mp3"); music.loop=true; music.volume=0.4;
+
+function startGame(){document.getElementById("intro").style.display="none"; music.play(); game=true;}
+document.addEventListener("keydown",e=>keys[e.key]=true);
+document.addEventListener("keyup",e=>keys[e.key]=false);
+document.addEventListener("keydown",e=>{
+  if(e.key==="ArrowUp")shoot("up");
+  if(e.key==="ArrowDown")shoot("down");
+  if(e.key==="ArrowLeft")shoot("left");
+  if(e.key==="ArrowRight")shoot("right");
+});
+
+function shoot(dir){
+  shootSound.currentTime=0; shootSound.play();
+  let dx=0,dy=0;if(dir==="up")dy=-7;if(dir==="down")dy=7;if(dir==="left")dx=-7;if(dir==="right")dx=7;
+  bullets.push({x:player.x+16,y:player.y+16,dx:dx,dy:dy});
+}
+
+function spawnZombie(){if(!game) return;let side=Math.floor(Math.random()*4);let x,y;
+  if(side===0){x=0;y=Math.random()*canvas.height;}if(side===1){x=canvas.width;y=Math.random()*canvas.height;}
+  if(side===2){x=Math.random()*canvas.width;y=0;}if(side===3){x=Math.random()*canvas.width;y=canvas.height;}
+  enemies.push({x:x,y:y,speed:1+0.1*level+Math.random()}); zombieCounter++;}
+function spawnFlower(){if(flowers.length<3){flowers.push({x:Math.random()*850,y:Math.random()*500});}}
+
+function spawnBoss(){bosses.push({x:Math.random()*800+50,y:Math.random()*400+50,health:50,speed:1.2+0.05*level,shotsTaken:0});}
+
+function addParticle(x,y,color,size,lifetime){particles.push({x,y,color,size,lifetime});}
+
+function update(){
+  if(!game) return;
+  if(keys["w"])player.y-=player.speed;if(keys["s"])player.y+=player.speed;
+  if(keys["a"])player.x-=player.speed;if(keys["d"])player.x+=player.speed;
+
+  let dx=player.x-canela.x-4, dy=player.y-canela.y-4, d=Math.sqrt(dx*dx+dy*dy);
+  if(d>10){canela.x+=(dx/d)*canela.speed; canela.y+=(dy/d)*canela.speed;}
+  canela.frame+=0.1*canela.frameDir;if(canela.frame>2||canela.frame<0) canela.frameDir*=-1;
+  canela.jump+=0.2*canela.jumpDir;if(canela.jump>4||canela.jump<0) canela.jumpDir*=-1;
+  canela.ear+=0.1*canela.earDir;if(canela.ear>2||canela.ear<0) canela.earDir*=-1;
+
+  bullets.forEach(b=>{b.x+=b.dx;b.y+=b.dy;});
+  enemies.forEach(e=>{let dx=player.x-e.x,dy=player.y-e.y,dist=Math.sqrt(dx*dx+dy*dy); e.x+=(dx/dist)*e.speed;e.y+=(dy/dist)*e.speed;if(dist<25) health-=0.3;});
+
+  bullets.forEach(b=>{
+    enemies.forEach(e=>{
+      if(b.x<e.x+32 && b.x>e.x && b.y<e.y+32 && b.y>e.y){addParticle(e.x,e.y,"darkred",8,40); e.x=-100;b.x=-100;kills++;zombieCounter--;
+        if(kills%50===0 && bosses.length==0) spawnBoss();
+        if(kills%50===0) level++;
+      }
+    });
+  });
+
+  enemies.forEach(e=>{let dx=e.x-canela.x,dy=e.y-canela.y,dist=Math.sqrt(dx*dx+dy*dy); if(dist<120){bullets.push({x:canela.x+12,y:canela.y+12,dx:dx/dist*5,dy:dy/dist*5});}});
+  
+  // Colisión con flores curativas pixel art
+  flowers.forEach((f,i)=>{if(player.x<f.x+16&&player.x+32>f.x&&player.y<f.y+16&&player.y+32>f.y){health=Math.min(100,health+25);healSound.play(); flowers.splice(i,1);}});
+
+  blood.forEach(b=>b.life--); blood=blood.filter(b=>b.life>0);
+  particles.forEach(p=>p.lifetime--); particles=particles.filter(p=>p.lifetime>0);
+  enemies=enemies.filter(e=>e.x>-50); bullets=bullets.filter(b=>b.x>0&&b.x<canvas.width&&b.y>0&&b.y<canvas.height);
+
+  bosses.forEach(b=>{
+    let dx=player.x-b.x,dy=player.y-b.y,dist=Math.sqrt(dx*dx+dy*dy);
+    b.x+=(dx/dist)*b.speed;b.y+=(dy/dist)*b.speed;if(dist<40) health-=0.8;
+  });
+
+  // Bosses mueren tras 50 disparos acumulados
+  bullets.forEach(b=>{
+    bosses.forEach(boss=>{
+      if(b.x<boss.x+48 && b.x>boss.x && b.y<boss.y+48 && b.y>boss.y){
+        boss.shotsTaken++; if(boss.shotsTaken>=50){boss.x=-100;} b.x=-100;b.y=-100;
+      }
+    });
+  });
+
+  if(health<=0){alert("GAME OVER"); location.reload();}
+}
+
+function draw(){
+  // Fondo con grietas y piedras
+  ctx.fillStyle="#666"; ctx.fillRect(0,0,canvas.width,canvas.height);
+  for(let i=0;i<150;i++){ctx.fillStyle="#444"; ctx.fillRect(Math.random()*900,400+Math.random()*150,3,3);}
+  for(let i=0;i<100;i++){ctx.fillStyle="darkred"; ctx.fillRect(Math.random()*900,400+Math.random()*150,4,4);}
+  // Árboles
+  for(let i=0;i<6;i++){ctx.fillStyle="#3a1f0b"; ctx.fillRect(100+i*140,350,10,50); ctx.fillStyle="#0a5d0a"; ctx.fillRect(90+i*140,330,30,20);}
+  // Luna roja
+  ctx.beginPath(); ctx.arc(800,80,50,0,Math.PI*2); ctx.fillStyle="#aa0000"; ctx.fill();
+  // Castillo y cobertizo
+  ctx.fillStyle="#444"; ctx.fillRect(100,150,200,200); ctx.fillStyle="#222"; ctx.fillRect(100,120,50,30); ctx.fillRect(250,120,50,30); ctx.fillStyle="#111"; ctx.fillRect(180,220,40,130);
+  ctx.fillStyle="#333"; ctx.fillRect(650,380,80,50); ctx.fillStyle="#222"; ctx.fillRect(650,360,80,20);
+
+  // Partículas
+  particles.forEach(p=>{ctx.fillStyle=p.color; ctx.fillRect(p.x,p.y,p.size,p.size);});
+  // Zombies
+  enemies.forEach(e=>{ctx.fillStyle="#3b7d3b"; ctx.fillRect(e.x,e.y,32,32); ctx.fillStyle="white"; ctx.fillRect(e.x+8,e.y+8,4,4); ctx.fillRect(e.x+20,e.y+8,4,4); ctx.fillStyle="black"; ctx.fillRect(e.x+12,e.y+20,8,3);});
+  // Bosses
+  bosses.forEach(b=>{ctx.fillStyle="purple"; ctx.fillRect(b.x,b.y,48,48); ctx.fillStyle="white"; ctx.fillRect(b.x+12,b.y+12,24,24);});
+  // Balas
+  ctx.fillStyle="orange"; bullets.forEach(b=>{ctx.fillRect(b.x,b.y,5,5);});
+  // Flores curativas pixel art con textura
+  flowers.forEach(f=>{
+    ctx.fillStyle="#ffcc00"; ctx.fillRect(f.x,f.y,16,16); // centro amarillo
+    ctx.fillStyle="#66ff66"; ctx.fillRect(f.x+2,f.y+2,12,12); // hojas verdes
+  });
+  // Jugador
+  ctx.fillStyle="#d6a36a"; ctx.fillRect(player.x,player.y,32,32);
+  ctx.fillStyle="#3a3a3a"; ctx.fillRect(player.x+8,player.y+16,16,16);
+  ctx.fillStyle="#6b3f1d"; ctx.fillRect(player.x+10,player.y+2,12,8);
+  // Canela
+  ctx.fillStyle="#8b5a2b"; ctx.fillRect(canela.x,canela.y-canela.jump,24,24);
+  ctx.fillStyle="#d6a36a"; ctx.fillRect(canela.x+4,canela.y+8-canela.jump,16,12);
+  ctx.fillStyle="#6b3f1d"; ctx.fillRect(canela.x+2,canela.y+2-canela.jump-canela.ear,4,4); ctx.fillRect(canela.x+18,canela.y+2-canela.jump+canela.ear,4,4);
+
+  // HUD
+  ctx.fillStyle="black"; ctx.fillRect(0,0,250,80); ctx.fillStyle="white"; ctx.font="16px Arial";
+  ctx.fillText("Kills: "+kills,10,20); ctx.fillText("Health: "+Math.floor(health),10,40); ctx.fillText("Level: "+level,10,60);
+}
+
+function loop(){update();draw();requestAnimationFrame(loop);}
+setInterval(spawnZombie,900); setInterval(spawnFlower,12000); loop();
+</script>
+</body>
+</html>
